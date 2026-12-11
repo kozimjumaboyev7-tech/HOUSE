@@ -239,9 +239,9 @@ bot.hears('🏗 Topshirilgan obyektlar', (ctx) => {
 });
 
 // MENEJER BILAN ALOQA
-bot.hears('📞 Menejer bilan aloqa', (ctx) => {
+bot.hears('📞 Operator bilan aloqa', (ctx) => {
   return ctx.reply(
-    '📞 Menejer bilan bog‘lanish:\n\n' +
+    '📞 Operator bilan bog‘lanish:\n\n' +
     '+998 88 459 77 77\n' +
     '+998 97 956 00 00',
     mainMenu
