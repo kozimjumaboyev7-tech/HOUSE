@@ -25,7 +25,10 @@ function loadUsers() {
   try {
     if (!fs.existsSync(USERS_FILE)) return [];
 
-    const data = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
+    const data = JSON.parse(
+      fs.readFileSync(USERS_FILE, 'utf8')
+    );
+
     return Array.isArray(data) ? data : [];
   } catch (error) {
     console.error('Users xatosi:', error.message);
@@ -35,7 +38,10 @@ function loadUsers() {
 
 function saveUser(user) {
   const users = loadUsers();
-  const index = users.findIndex(item => item.id === user.id);
+
+  const index = users.findIndex(
+    item => item.id === user.id
+  );
 
   if (index !== -1) {
     users[index] = user;
@@ -58,8 +64,13 @@ const mainMenu = Markup.keyboard([
   ['ℹ️ Bosh sahifa']
 ]).resize();
 
+// TELEFON TUGMASI
 const phoneMenu = Markup.keyboard([
-  [Markup.button.contactRequest('📱 Telefon raqamni yuborish')]
+  [
+    Markup.button.contactRequest(
+      '📱 Telefon raqamni yuborish'
+    )
+  ]
 ]).resize();
 
 // XUSH KELIBSIZ
@@ -71,7 +82,12 @@ async function welcome(ctx) {
     'Biz sizga mos taklifni topishda yordam beramiz.';
 
   const keyboard = Markup.inlineKeyboard([
-    [Markup.button.callback('Boshlash 🚀', 'start_menu')]
+    [
+      Markup.button.callback(
+        'Boshlash 🚀',
+        'start_menu'
+      )
+    ]
   ]);
 
   if (fs.existsSync(WELCOME_IMAGE)) {
@@ -91,6 +107,7 @@ async function welcome(ctx) {
 bot.start(async (ctx) => {
   ctx.session.step = null;
   ctx.session.userName = null;
+
   return welcome(ctx);
 });
 
@@ -121,51 +138,35 @@ bot.hears('🏠 Xonadon tanlash', async (ctx) => {
   );
 });
 
-// XONALAR
+// XONA TANLASH
 bot.action(/rooms_(.+)/, async (ctx) => {
   await ctx.answerCbQuery();
 
   const room = ctx.match[1];
-  ctx.session.rooms = room === '4' ? '4+ xonali' : room + ' xonali';
+
+  ctx.session.rooms =
+    room === '4' ? '4+ xonali' : room + ' xonali';
 
   return ctx.reply(
     `✅ Siz tanladingiz: ${ctx.session.rooms}\n\nKeyingi amalni tanlang:`,
     Markup.inlineKeyboard([
-      [Markup.button.callback('📅 Ko‘rik belgilash', 'book_visit')],
-      [Markup.button.callback('📝 Ariza qoldirish', 'lead')]
+      [
+        Markup.button.callback(
+          '📅 Ko‘rik belgilash',
+          'book_visit'
+        )
+      ],
+      [
+        Markup.button.callback(
+          '📝 Ariza qoldirish',
+          'lead'
+        )
+      ]
     ])
   );
 });
 
-// ARIZA UCHUN ISM
-function askName(ctx) {
-  ctx.session.step = 'name';
-
-  return ctx.reply(
-    '👤 Ism va familiyangizni yozing:'
-  );
-}
-
-// ARIZA
-bot.hears('📝 Ariza qoldirish', (ctx) => {
-  return askName(ctx);
-});
-
-bot.action('lead', async (ctx) => {
-  await ctx.answerCbQuery();
-  return askName(ctx);
-});
-
-// KO‘RIK BELGILASH
-bot.hears('📅 Ko‘rik belgilash', (ctx) => {
-  return showDates(ctx);
-});
-
-bot.action('book_visit', async (ctx) => {
-  await ctx.answerCbQuery();
-  return showDates(ctx);
-});
-
+// KO‘RIK SANALARI
 function showDates(ctx) {
   return ctx.reply(
     '📅 Qaysi sana sizga qulay?',
@@ -178,7 +179,18 @@ function showDates(ctx) {
   );
 }
 
-// SANA
+// KO‘RIK BELGILASH
+bot.hears('📅 Ko‘rik belgilash', (ctx) => {
+  return showDates(ctx);
+});
+
+bot.action('book_visit', async (ctx) => {
+  await ctx.answerCbQuery();
+
+  return showDates(ctx);
+});
+
+// SANA TANLASH
 bot.action(/date_(.+)/, async (ctx) => {
   await ctx.answerCbQuery();
 
@@ -200,7 +212,7 @@ bot.action(/date_(.+)/, async (ctx) => {
   );
 });
 
-// VAQT
+// VAQT TANLASH
 bot.action(/time_(.+)/, async (ctx) => {
   await ctx.answerCbQuery();
 
@@ -208,12 +220,23 @@ bot.action(/time_(.+)/, async (ctx) => {
   const date = ctx.session.visitDate || 'Belgilanmagan';
   const room = ctx.session.rooms || 'Belgilanmagan';
 
+  ctx.session.visitDate = null;
+
   return ctx.reply(
-    `✅ Ko‘rik so‘rovingiz qabul qilindi!\n\n` +
+    '✅ Ko‘rik so‘rovingiz qabul qilindi!\n\n' +
     `🏠 Xonadon: ${room}\n` +
     `📅 Sana: ${date}\n` +
     `🕒 Vaqt: ${time}\n\n` +
-    `Tez orada menejerimiz siz bilan bog‘lanadi. Rahmat! 🙏`,
+    'Tez orada menejerimiz siz bilan bog‘lanadi. Rahmat! 🙏',
+    mainMenu
+  );
+});
+
+// TOPSHIRILGAN OBYEKTLAR
+bot.hears('🏗 Topshirilgan obyektlar', (ctx) => {
+  return ctx.reply(
+    '🏗 Topshirilgan obyektlar:\n\n' +
+    '🏢 Samarqand Darvoza',
     mainMenu
   );
 });
@@ -238,7 +261,27 @@ bot.hears('ℹ️ Bosh sahifa', (ctx) => {
   );
 });
 
-// RO‘YXATDAN O‘TKAZISH
+// ARIZA UCHUN ISM SO‘RASH
+function askName(ctx) {
+  ctx.session.step = 'name';
+
+  return ctx.reply(
+    '👤 Ism va familiyangizni yozing:'
+  );
+}
+
+// ARIZA
+bot.hears('📝 Ariza qoldirish', (ctx) => {
+  return askName(ctx);
+});
+
+bot.action('lead', async (ctx) => {
+  await ctx.answerCbQuery();
+
+  return askName(ctx);
+});
+
+// MIJOZNI SAQLASH
 async function finishRegistration(ctx, phone) {
   const oldUser = loadUsers().find(
     user => user.id === ctx.from.id
@@ -247,7 +290,7 @@ async function finishRegistration(ctx, phone) {
   const user = {
     id: ctx.from.id,
     name: ctx.session.userName,
-    phone,
+    phone: phone,
     username: ctx.from.username || "Username yo'q",
     rooms: ctx.session.rooms || 'Belgilanmagan',
     date: oldUser
@@ -269,11 +312,11 @@ async function finishRegistration(ctx, phone) {
   ctx.session.userName = null;
 
   return ctx.reply(
-    `✅ Arizangiz qabul qilindi!\n\n` +
+    '✅ Arizangiz qabul qilindi!\n\n' +
     `👤 Ism: ${user.name}\n` +
     `📞 Telefon: ${user.phone}\n` +
     `🏠 Xonadon: ${user.rooms}\n\n` +
-    `Tez orada menejerimiz siz bilan bog‘lanadi. 🙏`,
+    'Tez orada menejerimiz siz bilan bog‘lanadi. 🙏',
     mainMenu
   );
 }
@@ -284,14 +327,20 @@ bot.on('contact', async (ctx) => {
 
   const contact = ctx.message.contact;
 
-  if (contact.user_id && contact.user_id !== ctx.from.id) {
+  if (
+    contact.user_id &&
+    contact.user_id !== ctx.from.id
+  ) {
     return ctx.reply(
       '❌ Iltimos, o‘zingizning telefon raqamingizni yuboring.',
       phoneMenu
     );
   }
 
-  return finishRegistration(ctx, contact.phone_number);
+  return finishRegistration(
+    ctx,
+    contact.phone_number
+  );
 });
 
 // MATNLI XABARLAR
@@ -303,7 +352,9 @@ bot.on('text', async (ctx) => {
   // ISM
   if (ctx.session.step === 'name') {
     if (message.length < 2 || message.length > 60) {
-      return ctx.reply('❌ Ismingizni to‘g‘ri kiriting.');
+      return ctx.reply(
+        '❌ Ismingizni to‘g‘ri kiriting.'
+      );
     }
 
     ctx.session.userName = message;
@@ -332,7 +383,7 @@ bot.on('text', async (ctx) => {
   }
 });
 
-// XATOLIKLAR
+// BOT XATOLIKLARI
 bot.catch((error) => {
   console.error('❌ Bot xatosi:', error);
 });
@@ -340,12 +391,19 @@ bot.catch((error) => {
 // BOTNI ISHGA TUSHIRISH
 bot.launch()
   .then(() => {
-    console.log('✅ Star House Residence bot ishga tushdi!');
+    console.log(
+      '✅ Star House Residence bot ishga tushdi!'
+    );
   })
   .catch((error) => {
-    console.error('Botni ishga tushirish xatosi:', error.message);
+    console.error(
+      'Botni ishga tushirish xatosi:',
+      error.message
+    );
+
     process.exit(1);
   });
 
+// BOTNI TO‘XTATISH
 process.once('SIGINT', () => bot.stop('SIGINT'));
 process.once('SIGTERM', () => bot.stop('SIGTERM'));
