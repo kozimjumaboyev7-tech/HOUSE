@@ -218,17 +218,6 @@ bot.action(/time_(.+)/, async (ctx) => {
   );
 });
 
-// TOPSHIRILGAN OBYEKTLAR
-bot.hears('🏗 Topshirilgan obyektlar', (ctx) => {
-  return ctx.reply(
-    '🏗 Bizning topshirilgan obyektlar:\n\n' +
-    '🏢 Star House City\n' +
-    '🏢 Star House Comfort\n' +
-    '🏢 Star House Residence',
-    mainMenu
-  );
-});
-
 // MENEJER BILAN ALOQA
 bot.hears('📞 Menejer bilan aloqa', (ctx) => {
   return ctx.reply(
