@@ -131,21 +131,19 @@ bot.hears('🏠 Xonadon tanlash', async (ctx) => {
         Markup.button.callback('2 xonali', 'rooms_2')
       ],
       [
-        Markup.button.callback('3 xonali', 'rooms_3'),
-        Markup.button.callback('4+ xonali', 'rooms_4')
+        Markup.button.callback('3 xonali', 'rooms_3')
       ]
     ])
   );
 });
 
 // XONA TANLASH
-bot.action(/rooms_(.+)/, async (ctx) => {
+bot.action(/rooms_(1|2|3)/, async (ctx) => {
   await ctx.answerCbQuery();
 
   const room = ctx.match[1];
 
-  ctx.session.rooms =
-    room === '4' ? '4+ xonali' : room + ' xonali';
+  ctx.session.rooms = room + ' xonali';
 
   return ctx.reply(
     `✅ Siz tanladingiz: ${ctx.session.rooms}\n\nKeyingi amalni tanlang:`,
@@ -186,12 +184,11 @@ bot.hears('📅 Ko‘rik belgilash', (ctx) => {
 
 bot.action('book_visit', async (ctx) => {
   await ctx.answerCbQuery();
-
   return showDates(ctx);
 });
 
 // SANA TANLASH
-bot.action(/date_(.+)/, async (ctx) => {
+bot.action(/date_(today|tomorrow)/, async (ctx) => {
   await ctx.answerCbQuery();
 
   ctx.session.visitDate =
@@ -213,7 +210,7 @@ bot.action(/date_(.+)/, async (ctx) => {
 });
 
 // VAQT TANLASH
-bot.action(/time_(.+)/, async (ctx) => {
+bot.action(/time_(10|12|14|16)/, async (ctx) => {
   await ctx.answerCbQuery();
 
   const time = ctx.match[1] + ':00';
@@ -261,7 +258,7 @@ bot.hears('ℹ️ Bosh sahifa', (ctx) => {
   );
 });
 
-// ARIZA UCHUN ISM SO‘RASH
+// ARIZA UCHUN ISM
 function askName(ctx) {
   ctx.session.step = 'name';
 
@@ -277,7 +274,6 @@ bot.hears('📝 Ariza qoldirish', (ctx) => {
 
 bot.action('lead', async (ctx) => {
   await ctx.answerCbQuery();
-
   return askName(ctx);
 });
 
