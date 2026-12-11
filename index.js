@@ -1,4 +1,3 @@
-
 require('dotenv').config();
 
 const fs = require('fs');
@@ -20,7 +19,7 @@ bot.use(session({
   defaultSession: () => ({})
 }));
 
-// FOYDALANUVCHILAR
+// FOYDALANUVCHILARNI O'QISH
 function loadUsers() {
   try {
     if (!fs.existsSync(USERS_FILE)) return [];
@@ -28,24 +27,37 @@ function loadUsers() {
     const data = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
     return Array.isArray(data) ? data : [];
   } catch (error) {
-    console.error('Users xatosi:', error.message);
+    console.error('Users o‘qish xatosi:', error.message);
     return [];
   }
 }
 
 // MIJOZNI SAQLASH
-function saveUser(user) {
+function saveUser(userData) {
   const users = loadUsers();
+  const index = users.findIndex(item => item.id === userData.id);
 
-  const index = users.findIndex(item => item.id === user.id);
+  const normalizedUser = {
+    id: userData.id,
+    username: userData.username || "Username yo'q",
+    name: userData.name || 'Belgilanmagan',
+    phone: userData.phone || 'Belgilanmagan',
+    rooms: userData.rooms || 'Belgilanmagan',
+    visitDate: userData.visitDate || 'Belgilanmagan',
+    visitTime: userData.visitTime || 'Belgilanmagan',
+    updatedAt: new Date().toLocaleString('uz-UZ'),
+    createdAt: (index !== -1 && users[index].createdAt)
+      ? users[index].createdAt
+      : new Date().toLocaleString('uz-UZ')
+  };
 
   if (index !== -1) {
     users[index] = {
       ...users[index],
-      ...user
+      ...normalizedUser
     };
   } else {
-    users.push(user);
+    users.push(normalizedUser);
   }
 
   fs.writeFileSync(
@@ -53,6 +65,8 @@ function saveUser(user) {
     JSON.stringify(users, null, 2),
     'utf8'
   );
+
+  return normalizedUser;
 }
 
 // MIJOZNI OLISH
@@ -98,6 +112,15 @@ async function welcome(ctx) {
 // START
 bot.start(async (ctx) => {
   ctx.session = {};
+  const oldUser = getUser(ctx.from.id);
+
+  if (oldUser.id) {
+    saveUser({
+      ...oldUser,
+      id: ctx.from.id,
+      username: ctx.from.username || "Username yo'q"
+    });
+  }
 
   return welcome(ctx);
 });
@@ -117,14 +140,12 @@ bot.hears('🏠 Xonadon tanlash', async (ctx) => {
   ctx.session.step = 'house_name';
   ctx.session.registrationType = 'house';
 
-  return ctx.reply(
-    '👤 Ism va familiyangizni yozing:'
-  );
+  return ctx.reply('👤 Ism va familiyangizni yozing:');
 });
 
 // ISM VA FAMILIYADAN KEYIN TELEFON
-async function askPhone(ctx) {
-  ctx.session.step = 'house_phone';
+async function askPhone(ctx, nextStep = 'house_phone') {
+  ctx.session.step = nextStep;
 
   return ctx.reply(
     '📞 Telefon raqamingizni yozing yoki tugmani bosing.\n\n' +
@@ -158,20 +179,18 @@ bot.action(/rooms_(1|2|3)/, async (ctx) => {
   if (ctx.session.step !== 'house_rooms') return;
 
   ctx.session.rooms = ctx.match[1] + ' xonali';
-
   const oldUser = getUser(ctx.from.id);
 
   saveUser({
     ...oldUser,
     id: ctx.from.id,
-    name: ctx.session.userName,
-    phone: ctx.session.phone,
+    name: ctx.session.userName || oldUser.name,
+    phone: ctx.session.phone || oldUser.phone,
     username: ctx.from.username || "Username yo'q",
     rooms: ctx.session.rooms
   });
 
   ctx.session.step = 'house_date';
-
   return showDates(ctx);
 });
 
@@ -188,16 +207,31 @@ function showDates(ctx) {
   );
 }
 
-// KO'RIK BELGILASH
-bot.hears('📅 Ko‘rik belgilash', async (ctx) => {
+// KO'RIK BELGILASH (agar ism yoki telefon yo'q bo'lsa, avval so'raydi)
+async function startVisitBooking(ctx) {
+  const oldUser = getUser(ctx.from.id);
+  ctx.session.registrationType = 'visit';
+
+  if (!ctx.session.userName && (!oldUser.name || oldUser.name === 'Belgilanmagan')) {
+    ctx.session.step = 'visit_name';
+    return ctx.reply('👤 Ism va familiyangizni yozing:');
+  }
+
+  if (!ctx.session.phone && (!oldUser.phone || oldUser.phone === 'Belgilanmagan')) {
+    return askPhone(ctx, 'visit_phone');
+  }
+
   ctx.session.step = 'visit_date';
   return showDates(ctx);
+}
+
+bot.hears('📅 Ko‘rik belgilash', async (ctx) => {
+  return startVisitBooking(ctx);
 });
 
 bot.action('book_visit', async (ctx) => {
   await ctx.answerCbQuery();
-  ctx.session.step = 'visit_date';
-  return showDates(ctx);
+  return startVisitBooking(ctx);
 });
 
 // SANA TANLASH
@@ -209,8 +243,19 @@ bot.action(/date_(today|tomorrow)/, async (ctx) => {
     ctx.session.step !== 'visit_date'
   ) return;
 
-  ctx.session.visitDate =
-    ctx.match[1] === 'today' ? 'Bugun' : 'Ertaga';
+  const visitDate = ctx.match[1] === 'today' ? 'Bugun' : 'Ertaga';
+  ctx.session.visitDate = visitDate;
+
+  const oldUser = getUser(ctx.from.id);
+  saveUser({
+    ...oldUser,
+    id: ctx.from.id,
+    name: ctx.session.userName || oldUser.name,
+    phone: ctx.session.phone || oldUser.phone,
+    username: ctx.from.username || "Username yo'q",
+    rooms: ctx.session.rooms || oldUser.rooms,
+    visitDate
+  });
 
   ctx.session.step = 'visit_time';
 
@@ -229,7 +274,7 @@ bot.action(/date_(today|tomorrow)/, async (ctx) => {
   );
 });
 
-// VAQT TANLASH
+// VAQT TANLASH VA YAKUNIY SAQLASH
 bot.action(/time_(10|12|14|16)/, async (ctx) => {
   await ctx.answerCbQuery();
 
@@ -238,21 +283,18 @@ bot.action(/time_(10|12|14|16)/, async (ctx) => {
   const time = ctx.match[1] + ':00';
   const oldUser = getUser(ctx.from.id);
 
-  const user = {
-    ...oldUser,
-    id: ctx.from.id,
-    name: ctx.session.userName || oldUser.name || 'Belgilanmagan',
-    phone: ctx.session.phone || oldUser.phone || 'Belgilanmagan',
-    username: ctx.from.username || "Username yo'q",
-    rooms: ctx.session.rooms || oldUser.rooms || 'Belgilanmagan',
-    visitDate: ctx.session.visitDate || 'Belgilanmagan',
-    visitTime: time,
-    visitCreatedAt: new Date().toLocaleString('uz-UZ'),
-    date: oldUser.date || new Date().toLocaleString('uz-UZ')
-  };
-
+  let savedUser;
   try {
-    saveUser(user);
+    savedUser = saveUser({
+      ...oldUser,
+      id: ctx.from.id,
+      name: ctx.session.userName || oldUser.name,
+      phone: ctx.session.phone || oldUser.phone,
+      username: ctx.from.username || "Username yo'q",
+      rooms: ctx.session.rooms || oldUser.rooms,
+      visitDate: ctx.session.visitDate || oldUser.visitDate,
+      visitTime: time
+    });
   } catch (error) {
     console.error('Saqlash xatosi:', error.message);
     return ctx.reply('❌ Ma’lumotni saqlashda xatolik!');
@@ -262,11 +304,11 @@ bot.action(/time_(10|12|14|16)/, async (ctx) => {
 
   return ctx.reply(
     '✅ Ko‘rik uchun arizangiz qabul qilindi!\n\n' +
-    `👤 Ism familiya: ${user.name}\n` +
-    `📞 Telefon: ${user.phone}\n` +
-    `🏠 Xonadon: ${user.rooms}\n` +
-    `📅 Kelish kuni: ${user.visitDate}\n` +
-    `🕒 Kelish vaqti: ${user.visitTime}\n\n` +
+    `👤 Ism familiya: ${savedUser.name}\n` +
+    `📞 Telefon: ${savedUser.phone}\n` +
+    `🏠 Xonadon: ${savedUser.rooms}\n` +
+    `📅 Kelish kuni: ${savedUser.visitDate}\n` +
+    `🕒 Kelish vaqti: ${savedUser.visitTime}\n\n` +
     'Tez orada operatorimiz siz bilan bog‘lanadi. 🙏',
     mainMenu
   );
@@ -314,34 +356,22 @@ bot.action('lead', async (ctx) => {
   return askName(ctx);
 });
 
-// ARIZA TELEFONINI SO'RASH
-async function askLeadPhone(ctx) {
-  ctx.session.step = 'lead_phone';
-
-  return ctx.reply(
-    '📞 Telefon raqamingizni yuboring:',
-    phoneMenu
-  );
-}
-
-// MIJOZNI SAQLASH
+// MIJOZNI SAQLASH (ARIZA)
 async function finishRegistration(ctx, phone) {
   const oldUser = getUser(ctx.from.id);
 
-  const user = {
-    ...oldUser,
-    id: ctx.from.id,
-    name: ctx.session.userName || oldUser.name || 'Belgilanmagan',
-    phone,
-    username: ctx.from.username || "Username yo'q",
-    rooms: ctx.session.rooms || oldUser.rooms || 'Belgilanmagan',
-    visitDate: oldUser.visitDate || 'Belgilanmagan',
-    visitTime: oldUser.visitTime || 'Belgilanmagan',
-    date: oldUser.date || new Date().toLocaleString('uz-UZ')
-  };
-
+  let savedUser;
   try {
-    saveUser(user);
+    savedUser = saveUser({
+      ...oldUser,
+      id: ctx.from.id,
+      name: ctx.session.userName || oldUser.name,
+      phone,
+      username: ctx.from.username || "Username yo'q",
+      rooms: ctx.session.rooms || oldUser.rooms,
+      visitDate: ctx.session.visitDate || oldUser.visitDate,
+      visitTime: ctx.session.visitTime || oldUser.visitTime
+    });
   } catch (error) {
     console.error('Saqlash xatosi:', error.message);
     return ctx.reply('❌ Ma’lumotni saqlashda xatolik!');
@@ -351,11 +381,11 @@ async function finishRegistration(ctx, phone) {
 
   return ctx.reply(
     '✅ Arizangiz qabul qilindi!\n\n' +
-    `👤 Ism familiya: ${user.name}\n` +
-    `📞 Telefon: ${user.phone}\n` +
-    `🏠 Xonadon: ${user.rooms}\n` +
-    `📅 Kelish kuni: ${user.visitDate}\n` +
-    `🕒 Kelish vaqti: ${user.visitTime}\n\n` +
+    `👤 Ism familiya: ${savedUser.name}\n` +
+    `📞 Telefon: ${savedUser.phone}\n` +
+    `🏠 Xonadon: ${savedUser.rooms}\n` +
+    `📅 Kelish kuni: ${savedUser.visitDate}\n` +
+    `🕒 Kelish vaqti: ${savedUser.visitTime}\n\n` +
     'Tez orada operatorimiz siz bilan bog‘lanadi. 🙏',
     mainMenu
   );
@@ -365,7 +395,11 @@ async function finishRegistration(ctx, phone) {
 bot.on('contact', async (ctx) => {
   const step = ctx.session.step;
 
-  if (step !== 'house_phone' && step !== 'lead_phone') return;
+  if (
+    step !== 'house_phone' &&
+    step !== 'lead_phone' &&
+    step !== 'visit_phone'
+  ) return;
 
   const contact = ctx.message.contact;
 
@@ -376,9 +410,24 @@ bot.on('contact', async (ctx) => {
     );
   }
 
+  const oldUser = getUser(ctx.from.id);
+  ctx.session.phone = contact.phone_number;
+
+  saveUser({
+    ...oldUser,
+    id: ctx.from.id,
+    name: ctx.session.userName || oldUser.name,
+    phone: contact.phone_number,
+    username: ctx.from.username || "Username yo'q"
+  });
+
   if (step === 'house_phone') {
-    ctx.session.phone = contact.phone_number;
     return showRooms(ctx);
+  }
+
+  if (step === 'visit_phone') {
+    ctx.session.step = 'visit_date';
+    return showDates(ctx);
   }
 
   return finishRegistration(ctx, contact.phone_number);
@@ -391,23 +440,37 @@ bot.on('text', async (ctx) => {
 
   if (message.startsWith('/')) return;
 
-  // XONADON TANLASH UCHUN ISM
-  if (step === 'house_name' || step === 'lead_name') {
+  // ISM VA FAMILIYA
+  if (
+    step === 'house_name' ||
+    step === 'lead_name' ||
+    step === 'visit_name'
+  ) {
     if (message.length < 2 || message.length > 60) {
       return ctx.reply('❌ Ism va familiyangizni to‘g‘ri kiriting.');
     }
 
     ctx.session.userName = message;
+    const oldUser = getUser(ctx.from.id);
 
-    if (step === 'house_name') {
-      return askPhone(ctx);
-    }
+    saveUser({
+      ...oldUser,
+      id: ctx.from.id,
+      name: message,
+      username: ctx.from.username || "Username yo'q"
+    });
 
-    return askLeadPhone(ctx);
+    if (step === 'house_name') return askPhone(ctx, 'house_phone');
+    if (step === 'visit_name') return askPhone(ctx, 'visit_phone');
+    return askPhone(ctx, 'lead_phone');
   }
 
-  // XONADON TANLASH UCHUN TELEFON
-  if (step === 'house_phone') {
+  // TELEFON RAQAM
+  if (
+    step === 'house_phone' ||
+    step === 'lead_phone' ||
+    step === 'visit_phone'
+  ) {
     const phone = message.replace(/[^\d+]/g, '');
 
     if (!/^\+?\d{9,15}$/.test(phone)) {
@@ -418,20 +481,21 @@ bot.on('text', async (ctx) => {
     }
 
     ctx.session.phone = phone;
-    return showRooms(ctx);
-  }
+    const oldUser = getUser(ctx.from.id);
 
-  // ARIZA UCHUN TELEFON
-  if (step === 'lead_phone') {
-    const phone = message.replace(/[^\d+]/g, '');
+    saveUser({
+      ...oldUser,
+      id: ctx.from.id,
+      name: ctx.session.userName || oldUser.name,
+      phone,
+      username: ctx.from.username || "Username yo'q"
+    });
 
-    if (!/^\+?\d{9,15}$/.test(phone)) {
-      return ctx.reply(
-        '❌ Telefon raqami noto‘g‘ri!\nMasalan: +998901234567',
-        phoneMenu
-      );
+    if (step === 'house_phone') return showRooms(ctx);
+    if (step === 'visit_phone') {
+      ctx.session.step = 'visit_date';
+      return showDates(ctx);
     }
-
     return finishRegistration(ctx, phone);
   }
 });
