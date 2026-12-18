@@ -367,10 +367,9 @@ bot.hears('📞 Operator bilan aloqa', (ctx) => {
     '📞 Operator bilan bog‘lanish:\n\n' +
     '• +998 88 459 77 77\n' +
     '• +998 97 956 00 00\n\n' +
-    'Qo‘ng‘iroq qilish uchun tugmani bosing:',
+    'Raqamni bosing yoki nusxalab qo‘ng‘iroq qiling.',
     Markup.inlineKeyboard([
-      [Markup.button.url('📲 Qo‘ng‘iroq: +998 88 459 77 77', 'tel:+998884597777')],
-      [Markup.button.url('📲 Qo‘ng‘iroq: +998 97 956 00 00', 'tel:+998979560000')]
+      [Markup.button.url('💬 Operatorga yozish (Telegram)', 'https://t.me/operator_username')]
     ])
   );
 });
