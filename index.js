@@ -19,6 +19,11 @@ bot.use(session({
   defaultSession: () => ({})
 }));
 
+const MONTHS_UZ = [
+  'Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun',
+  'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'
+];
+
 // FOYDALANUVCHILARNI O'QISH
 function loadUsers() {
   try {
@@ -86,6 +91,89 @@ const mainMenu = Markup.keyboard([
 const phoneMenu = Markup.keyboard([
   [Markup.button.contactRequest('📱 Telefon raqamni yuborish')]
 ]).resize();
+
+// KALENDAR YORDAMCHILARI
+function formatIsoDate(year, monthIndex, day) {
+  const m = String(monthIndex + 1).padStart(2, '0');
+  const d = String(day).padStart(2, '0');
+  return `${year}-${m}-${d}`;
+}
+
+function getTodayIso() {
+  const now = new Date();
+  return formatIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function buildCalendarKeyboard(year, monthIndex) {
+  const firstDay = new Date(year, monthIndex, 1);
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  // Dushanba = 0 ... Yakshanba = 6
+  const startWeekday = (firstDay.getDay() + 6) % 7;
+  const todayIso = getTodayIso();
+
+  const rows = [];
+
+  // Oy sarlavhasi va navigatsiya
+  const prevMonth = monthIndex === 0 ? 11 : monthIndex - 1;
+  const prevYear = monthIndex === 0 ? year - 1 : year;
+  const nextMonth = monthIndex === 11 ? 0 : monthIndex + 1;
+  const nextYear = monthIndex === 11 ? year + 1 : year;
+
+  rows.push([
+    Markup.button.callback('◀️', `cal_nav_${prevYear}_${prevMonth}`),
+    Markup.button.callback(`${MONTHS_UZ[monthIndex]} ${year}`, 'cal_noop'),
+    Markup.button.callback('▶️', `cal_nav_${nextYear}_${nextMonth}`)
+  ]);
+
+  // Hafta kunlari
+  rows.push(['Du', 'Se', 'Cho', 'Pa', 'Ju', 'Sha', 'Ya'].map(d =>
+    Markup.button.callback(d, 'cal_noop')
+  ));
+
+  let currentRow = [];
+  for (let i = 0; i < startWeekday; i++) {
+    currentRow.push(Markup.button.callback(' ', 'cal_noop'));
+  }
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const iso = formatIsoDate(year, monthIndex, day);
+    const isPast = iso < todayIso;
+    const label = isPast ? '·' : (iso === todayIso ? `[${day}]` : String(day));
+    const cbData = isPast ? 'cal_past' : `cal_day_${iso}`;
+
+    currentRow.push(Markup.button.callback(label, cbData));
+
+    if (currentRow.length === 7) {
+      rows.push(currentRow);
+      currentRow = [];
+    }
+  }
+
+  if (currentRow.length > 0) {
+    while (currentRow.length < 7) {
+      currentRow.push(Markup.button.callback(' ', 'cal_noop'));
+    }
+    rows.push(currentRow);
+  }
+
+  return Markup.inlineKeyboard(rows);
+}
+
+async function showCalendar(ctx, year, monthIndex, editMessage = false) {
+  const text =
+    '📅 Ko‘rik sanasini kalendardan tanlang:\n' +
+    '(O‘tgan kunlar tanlanmaydi, [ ] — bugun)';
+  const keyboard = buildCalendarKeyboard(year, monthIndex);
+
+  if (editMessage && ctx.callbackQuery?.message) {
+    try {
+      return await ctx.editMessageText(text, keyboard);
+    } catch (_) {
+      // Xabar o'zgarmagan bo'lsa
+    }
+  }
+  return ctx.reply(text, keyboard);
+}
 
 // XUSH KELIBSIZ
 async function welcome(ctx) {
@@ -191,23 +279,11 @@ bot.action(/rooms_(1|2|3)/, async (ctx) => {
   });
 
   ctx.session.step = 'house_date';
-  return showDates(ctx);
+  const now = new Date();
+  return showCalendar(ctx, now.getFullYear(), now.getMonth(), false);
 });
 
-// KO'RIK SANALARI
-function showDates(ctx) {
-  return ctx.reply(
-    '📅 Qaysi kuni kelmoqchisiz?',
-    Markup.inlineKeyboard([
-      [
-        Markup.button.callback('Bugun', 'date_today'),
-        Markup.button.callback('Ertaga', 'date_tomorrow')
-      ]
-    ])
-  );
-}
-
-// KO'RIK BELGILASH (agar ism yoki telefon yo'q bo'lsa, avval so'raydi)
+// KO'RIK BELGILASH
 async function startVisitBooking(ctx) {
   const oldUser = getUser(ctx.from.id);
   ctx.session.registrationType = 'visit';
@@ -222,7 +298,8 @@ async function startVisitBooking(ctx) {
   }
 
   ctx.session.step = 'visit_date';
-  return showDates(ctx);
+  const now = new Date();
+  return showCalendar(ctx, now.getFullYear(), now.getMonth(), false);
 }
 
 bot.hears('📅 Ko‘rik belgilash', async (ctx) => {
@@ -234,16 +311,30 @@ bot.action('book_visit', async (ctx) => {
   return startVisitBooking(ctx);
 });
 
-// SANA TANLASH
-bot.action(/date_(today|tomorrow)/, async (ctx) => {
+// KALENDAR BOSHQARUVI
+bot.action('cal_noop', async (ctx) => {
+  await ctx.answerCbQuery();
+});
+
+bot.action('cal_past', async (ctx) => {
+  await ctx.answerCbQuery('O‘tgan sanani tanlab bo‘lmaydi.', { show_alert: false });
+});
+
+bot.action(/cal_nav_(\d{4})_(\d{1,2})/, async (ctx) => {
+  await ctx.answerCbQuery();
+  const year = Number(ctx.match[1]);
+  const monthIndex = Number(ctx.match[2]);
+  return showCalendar(ctx, year, monthIndex, true);
+});
+
+bot.action(/cal_day_(\d{4}-\d{2}-\d{2})/, async (ctx) => {
   await ctx.answerCbQuery();
 
-  if (
-    ctx.session.step !== 'house_date' &&
-    ctx.session.step !== 'visit_date'
-  ) return;
+  if (ctx.session.step !== 'house_date' && ctx.session.step !== 'visit_date') {
+    return;
+  }
 
-  const visitDate = ctx.match[1] === 'today' ? 'Bugun' : 'Ertaga';
+  const visitDate = ctx.match[1];
   ctx.session.visitDate = visitDate;
 
   const oldUser = getUser(ctx.from.id);
@@ -257,78 +348,35 @@ bot.action(/date_(today|tomorrow)/, async (ctx) => {
     visitDate
   });
 
-  ctx.session.step = 'visit_time';
+  ctx.session.step = 'visit_time_input';
 
   return ctx.reply(
-    '🕒 Qaysi vaqt sizga qulay?',
-    Markup.inlineKeyboard([
-      [
-        Markup.button.callback('10:00', 'time_10'),
-        Markup.button.callback('12:00', 'time_12')
-      ],
-      [
-        Markup.button.callback('14:00', 'time_14'),
-        Markup.button.callback('16:00', 'time_16')
-      ]
-    ])
-  );
-});
-
-// VAQT TANLASH VA YAKUNIY SAQLASH
-bot.action(/time_(10|12|14|16)/, async (ctx) => {
-  await ctx.answerCbQuery();
-
-  if (ctx.session.step !== 'visit_time') return;
-
-  const time = ctx.match[1] + ':00';
-  const oldUser = getUser(ctx.from.id);
-
-  let savedUser;
-  try {
-    savedUser = saveUser({
-      ...oldUser,
-      id: ctx.from.id,
-      name: ctx.session.userName || oldUser.name,
-      phone: ctx.session.phone || oldUser.phone,
-      username: ctx.from.username || "Username yo'q",
-      rooms: ctx.session.rooms || oldUser.rooms,
-      visitDate: ctx.session.visitDate || oldUser.visitDate,
-      visitTime: time
-    });
-  } catch (error) {
-    console.error('Saqlash xatosi:', error.message);
-    return ctx.reply('❌ Ma’lumotni saqlashda xatolik!');
-  }
-
-  ctx.session.step = null;
-
-  return ctx.reply(
-    '✅ Ko‘rik uchun arizangiz qabul qilindi!\n\n' +
-    `👤 Ism familiya: ${savedUser.name}\n` +
-    `📞 Telefon: ${savedUser.phone}\n` +
-    `🏠 Xonadon: ${savedUser.rooms}\n` +
-    `📅 Kelish kuni: ${savedUser.visitDate}\n` +
-    `🕒 Kelish vaqti: ${savedUser.visitTime}\n\n` +
-    'Tez orada operatorimiz siz bilan bog‘lanadi. 🙏',
-    mainMenu
+    `📅 Tanlangan sana: ${visitDate}\n\n` +
+    '🕒 Endi kelish soatini o‘zingiz kiriting (masalan: 10:30, 14:00, 17:15):'
   );
 });
 
 // TOPSHIRILGAN OBYEKTLAR
 bot.hears('🏗 Topshirilgan obyektlar', (ctx) => {
   return ctx.reply(
-    '🏗 Topshirilgan obyektlar:\n\n🏢 Samarqand Darvoza',
+    '🏗 Topshirilgan obyektlar:\n\n' +
+    '🏢 Samarqand Darvoza\n' +
+    '🚗 Moshina bori (avtoturargoh mavjud)',
     mainMenu
   );
 });
 
-// OPERATOR BILAN ALOQA
+// OPERATOR BILAN ALOQA (tel: havola orqali qo'ng'iroq oynasini ochish)
 bot.hears('📞 Operator bilan aloqa', (ctx) => {
   return ctx.reply(
     '📞 Operator bilan bog‘lanish:\n\n' +
-    '+998 88 459 77 77\n' +
-    '+998 97 956 00 00',
-    mainMenu
+    '• +998 88 459 77 77\n' +
+    '• +998 97 956 00 00\n\n' +
+    'Qo‘ng‘iroq qilish uchun quyidagi tugmani bosing:',
+    Markup.inlineKeyboard([
+      [Markup.button.url('📲 Qo‘ng‘iroq: +998 88 459 77 77', 'tel:+998884597777')],
+      [Markup.button.url('📲 Qo‘ng‘iroq: +998 97 956 00 00', 'tel:+998979560000')]
+    ])
   );
 });
 
@@ -427,7 +475,8 @@ bot.on('contact', async (ctx) => {
 
   if (step === 'visit_phone') {
     ctx.session.step = 'visit_date';
-    return showDates(ctx);
+    const now = new Date();
+    return showCalendar(ctx, now.getFullYear(), now.getMonth(), false);
   }
 
   return finishRegistration(ctx, contact.phone_number);
@@ -439,6 +488,49 @@ bot.on('text', async (ctx) => {
   const step = ctx.session.step;
 
   if (message.startsWith('/')) return;
+
+  // SOATNI QO'LDA KIRITISH (HH:MM yoki H:MM)
+  if (step === 'visit_time_input') {
+    const match = message.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+    if (!match) {
+      return ctx.reply(
+        '❌ Vaqt noto‘g‘ri formatda!\nMasalan: 09:30, 14:00, 18:15'
+      );
+    }
+
+    const time = `${String(match[1]).padStart(2, '0')}:${match[2]}`;
+    const oldUser = getUser(ctx.from.id);
+
+    let savedUser;
+    try {
+      savedUser = saveUser({
+        ...oldUser,
+        id: ctx.from.id,
+        name: ctx.session.userName || oldUser.name,
+        phone: ctx.session.phone || oldUser.phone,
+        username: ctx.from.username || "Username yo'q",
+        rooms: ctx.session.rooms || oldUser.rooms,
+        visitDate: ctx.session.visitDate || oldUser.visitDate,
+        visitTime: time
+      });
+    } catch (error) {
+      console.error('Saqlash xatosi:', error.message);
+      return ctx.reply('❌ Ma’lumotni saqlashda xatolik!');
+    }
+
+    ctx.session.step = null;
+
+    return ctx.reply(
+      '✅ Ko‘rik uchun arizangiz qabul qilindi!\n\n' +
+      `👤 Ism familiya: ${savedUser.name}\n` +
+      `📞 Telefon: ${savedUser.phone}\n` +
+      `🏠 Xonadon: ${savedUser.rooms}\n` +
+      `📅 Kelish kuni: ${savedUser.visitDate}\n` +
+      `🕒 Kelish vaqti: ${savedUser.visitTime}\n\n` +
+      'Tez orada operatorimiz siz bilan bog‘lanadi. 🙏',
+      mainMenu
+    );
+  }
 
   // ISM VA FAMILIYA
   if (
@@ -494,7 +586,8 @@ bot.on('text', async (ctx) => {
     if (step === 'house_phone') return showRooms(ctx);
     if (step === 'visit_phone') {
       ctx.session.step = 'visit_date';
-      return showDates(ctx);
+      const now = new Date();
+      return showCalendar(ctx, now.getFullYear(), now.getMonth(), false);
     }
     return finishRegistration(ctx, phone);
   }
