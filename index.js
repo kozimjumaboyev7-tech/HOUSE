@@ -37,7 +37,7 @@ function loadUsers() {
   }
 }
 
-// MIJOZNI SAQLASH
+// MIJOZNI SAQLASH (ism, raqam va boshqa maydonlar)
 function saveUser(userData) {
   const users = loadUsers();
   const index = users.findIndex(item => item.id === userData.id);
@@ -45,11 +45,11 @@ function saveUser(userData) {
   const normalizedUser = {
     id: userData.id,
     username: userData.username || "Username yo'q",
-    name: userData.name || 'Belgilanmagan',
-    phone: userData.phone || 'Belgilanmagan',
-    rooms: userData.rooms || 'Belgilanmagan',
-    visitDate: userData.visitDate || 'Belgilanmagan',
-    visitTime: userData.visitTime || 'Belgilanmagan',
+    name: userData.name || (index !== -1 ? users[index].name : 'Belgilanmagan'),
+    phone: userData.phone || (index !== -1 ? users[index].phone : 'Belgilanmagan'),
+    rooms: userData.rooms || (index !== -1 ? users[index].rooms : 'Belgilanmagan'),
+    visitDate: userData.visitDate || (index !== -1 ? users[index].visitDate : 'Belgilanmagan'),
+    visitTime: userData.visitTime || (index !== -1 ? users[index].visitTime : 'Belgilanmagan'),
     updatedAt: new Date().toLocaleString('uz-UZ'),
     createdAt: (index !== -1 && users[index].createdAt)
       ? users[index].createdAt
@@ -65,11 +65,13 @@ function saveUser(userData) {
     users.push(normalizedUser);
   }
 
-  fs.writeFileSync(
-    USERS_FILE,
-    JSON.stringify(users, null, 2),
-    'utf8'
-  );
+  try {
+    fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
+    console.log('💾 users.json saqlandi:', USERS_FILE, '| ID:', normalizedUser.id, '| Ism:', normalizedUser.name, '| Tel:', normalizedUser.phone);
+  } catch (error) {
+    console.error('❌ users.json yozish xatosi:', error.message);
+    throw error;
+  }
 
   return normalizedUser;
 }
@@ -450,13 +452,17 @@ bot.on('contact', async (ctx) => {
   const oldUser = getUser(ctx.from.id);
   ctx.session.phone = contact.phone_number;
 
-  saveUser({
-    ...oldUser,
-    id: ctx.from.id,
-    name: ctx.session.userName || oldUser.name,
-    phone: contact.phone_number,
-    username: ctx.from.username || "Username yo'q"
-  });
+  try {
+    saveUser({
+      ...oldUser,
+      id: ctx.from.id,
+      name: ctx.session.userName || oldUser.name,
+      phone: contact.phone_number,
+      username: ctx.from.username || "Username yo'q"
+    });
+  } catch (_) {
+    return ctx.reply('❌ Raqamni saqlashda xatolik yuz berdi.');
+  }
 
   if (step === 'house_phone') return showRooms(ctx, 'house_rooms');
   if (step === 'visit_phone') return showRooms(ctx, 'visit_rooms');
@@ -514,7 +520,7 @@ bot.on('text', async (ctx) => {
     );
   }
 
-  // ISM VA FAMILIYA
+  // ISM VA FAMILIYA (darhol users.json ga saqlanadi)
   if (
     step === 'house_name' ||
     step === 'lead_name' ||
@@ -527,19 +533,23 @@ bot.on('text', async (ctx) => {
     ctx.session.userName = message;
     const oldUser = getUser(ctx.from.id);
 
-    saveUser({
-      ...oldUser,
-      id: ctx.from.id,
-      name: message,
-      username: ctx.from.username || "Username yo'q"
-    });
+    try {
+      saveUser({
+        ...oldUser,
+        id: ctx.from.id,
+        name: message,
+        username: ctx.from.username || "Username yo'q"
+      });
+    } catch (_) {
+      return ctx.reply('❌ Ismni saqlashda xatolik yuz berdi.');
+    }
 
     if (step === 'house_name') return askPhone(ctx, 'house_phone');
     if (step === 'visit_name') return askPhone(ctx, 'visit_phone');
     return askPhone(ctx, 'lead_phone');
   }
 
-  // TELEFON RAQAM
+  // TELEFON RAQAM (darhol users.json ga saqlanadi)
   if (
     step === 'house_phone' ||
     step === 'lead_phone' ||
@@ -557,13 +567,17 @@ bot.on('text', async (ctx) => {
     ctx.session.phone = phone;
     const oldUser = getUser(ctx.from.id);
 
-    saveUser({
-      ...oldUser,
-      id: ctx.from.id,
-      name: ctx.session.userName || oldUser.name,
-      phone,
-      username: ctx.from.username || "Username yo'q"
-    });
+    try {
+      saveUser({
+        ...oldUser,
+        id: ctx.from.id,
+        name: ctx.session.userName || oldUser.name,
+        phone,
+        username: ctx.from.username || "Username yo'q"
+      });
+    } catch (_) {
+      return ctx.reply('❌ Telefon raqamni saqlashda xatolik yuz berdi.');
+    }
 
     if (step === 'house_phone') return showRooms(ctx, 'house_rooms');
     if (step === 'visit_phone') return showRooms(ctx, 'visit_rooms');
