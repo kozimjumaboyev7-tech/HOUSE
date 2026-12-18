@@ -361,16 +361,13 @@ bot.hears('🏗 Topshirilgan obyektlar', (ctx) => {
   );
 });
 
-// OPERATOR BILAN ALOQA
+// OPERATOR BILAN ALOQA (HTML tel: havolalar bilan ikkala raqam)
 bot.hears('📞 Operator bilan aloqa', (ctx) => {
   return ctx.reply(
     '📞 Operator bilan bog‘lanish:\n\n' +
-    '• +998 88 459 77 77\n' +
-    '• +998 97 956 00 00\n\n' +
-    'Raqamni bosing yoki nusxalab qo‘ng‘iroq qiling.',
-    Markup.inlineKeyboard([
-      [Markup.button.url('💬 Operatorga yozish (Telegram)', 'https://t.me/operator_username')]
-    ])
+    '• <a href="tel:+998884597777">Qo‘ng‘iroq qilish (+998 88 459 77 77)</a>\n' +
+    '• <a href="tel:+998979560000">Qo‘ng‘iroq qilish (+998 97 956 00 00)</a>',
+    { parse_mode: 'HTML', ...mainMenu }
   );
 });
 
