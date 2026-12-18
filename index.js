@@ -107,13 +107,11 @@ function getTodayIso() {
 function buildCalendarKeyboard(year, monthIndex) {
   const firstDay = new Date(year, monthIndex, 1);
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-  // Dushanba = 0 ... Yakshanba = 6
   const startWeekday = (firstDay.getDay() + 6) % 7;
   const todayIso = getTodayIso();
 
   const rows = [];
 
-  // Oy sarlavhasi va navigatsiya
   const prevMonth = monthIndex === 0 ? 11 : monthIndex - 1;
   const prevYear = monthIndex === 0 ? year - 1 : year;
   const nextMonth = monthIndex === 11 ? 0 : monthIndex + 1;
@@ -125,7 +123,6 @@ function buildCalendarKeyboard(year, monthIndex) {
     Markup.button.callback('▶️', `cal_nav_${nextYear}_${nextMonth}`)
   ]);
 
-  // Hafta kunlari
   rows.push(['Du', 'Se', 'Cho', 'Pa', 'Ju', 'Sha', 'Ya'].map(d =>
     Markup.button.callback(d, 'cal_noop')
   ));
@@ -168,9 +165,7 @@ async function showCalendar(ctx, year, monthIndex, editMessage = false) {
   if (editMessage && ctx.callbackQuery?.message) {
     try {
       return await ctx.editMessageText(text, keyboard);
-    } catch (_) {
-      // Xabar o'zgarmagan bo'lsa
-    }
+    } catch (_) {}
   }
   return ctx.reply(text, keyboard);
 }
@@ -242,9 +237,9 @@ async function askPhone(ctx, nextStep = 'house_phone') {
   );
 }
 
-// XONA SONINI TANLASH
-async function showRooms(ctx) {
-  ctx.session.step = 'house_rooms';
+// XONA SONINI TANLASH (1, 2, 3 xonali)
+async function showRooms(ctx, nextStep = 'house_rooms') {
+  ctx.session.step = nextStep;
 
   return ctx.reply(
     '🏠 Necha xonali uy kerak?',
@@ -264,7 +259,8 @@ async function showRooms(ctx) {
 bot.action(/rooms_(1|2|3)/, async (ctx) => {
   await ctx.answerCbQuery();
 
-  if (ctx.session.step !== 'house_rooms') return;
+  const step = ctx.session.step;
+  if (step !== 'house_rooms' && step !== 'visit_rooms') return;
 
   ctx.session.rooms = ctx.match[1] + ' xonali';
   const oldUser = getUser(ctx.from.id);
@@ -278,28 +274,27 @@ bot.action(/rooms_(1|2|3)/, async (ctx) => {
     rooms: ctx.session.rooms
   });
 
-  ctx.session.step = 'house_date';
   const now = new Date();
+  if (step === 'visit_rooms') {
+    ctx.session.step = 'visit_date';
+    return showCalendar(ctx, now.getFullYear(), now.getMonth(), false);
+  }
+
+  ctx.session.step = 'house_date';
   return showCalendar(ctx, now.getFullYear(), now.getMonth(), false);
 });
 
-// KO'RIK BELGILASH
+// KO'RIK BELGILASH (ism -> telefon -> 1/2/3 xonali -> kalendar -> soat)
 async function startVisitBooking(ctx) {
-  const oldUser = getUser(ctx.from.id);
   ctx.session.registrationType = 'visit';
+  ctx.session.userName = null;
+  ctx.session.phone = null;
+  ctx.session.rooms = null;
+  ctx.session.visitDate = null;
+  ctx.session.visitTime = null;
+  ctx.session.step = 'visit_name';
 
-  if (!ctx.session.userName && (!oldUser.name || oldUser.name === 'Belgilanmagan')) {
-    ctx.session.step = 'visit_name';
-    return ctx.reply('👤 Ism va familiyangizni yozing:');
-  }
-
-  if (!ctx.session.phone && (!oldUser.phone || oldUser.phone === 'Belgilanmagan')) {
-    return askPhone(ctx, 'visit_phone');
-  }
-
-  ctx.session.step = 'visit_date';
-  const now = new Date();
-  return showCalendar(ctx, now.getFullYear(), now.getMonth(), false);
+  return ctx.reply('👤 Ism va familiyangizni yozing:');
 }
 
 bot.hears('📅 Ko‘rik belgilash', async (ctx) => {
@@ -360,19 +355,19 @@ bot.action(/cal_day_(\d{4}-\d{2}-\d{2})/, async (ctx) => {
 bot.hears('🏗 Topshirilgan obyektlar', (ctx) => {
   return ctx.reply(
     '🏗 Topshirilgan obyektlar:\n\n' +
-    '🏢 Samarqand Darvoza\n' +
+    '🏢 Boshina bozor\n' +
     '🚗 Moshina bori (avtoturargoh mavjud)',
     mainMenu
   );
 });
 
-// OPERATOR BILAN ALOQA (tel: havola orqali qo'ng'iroq oynasini ochish)
+// OPERATOR BILAN ALOQA
 bot.hears('📞 Operator bilan aloqa', (ctx) => {
   return ctx.reply(
     '📞 Operator bilan bog‘lanish:\n\n' +
     '• +998 88 459 77 77\n' +
     '• +998 97 956 00 00\n\n' +
-    'Qo‘ng‘iroq qilish uchun quyidagi tugmani bosing:',
+    'Qo‘ng‘iroq qilish uchun tugmani bosing:',
     Markup.inlineKeyboard([
       [Markup.button.url('📲 Qo‘ng‘iroq: +998 88 459 77 77', 'tel:+998884597777')],
       [Markup.button.url('📲 Qo‘ng‘iroq: +998 97 956 00 00', 'tel:+998979560000')]
@@ -469,15 +464,8 @@ bot.on('contact', async (ctx) => {
     username: ctx.from.username || "Username yo'q"
   });
 
-  if (step === 'house_phone') {
-    return showRooms(ctx);
-  }
-
-  if (step === 'visit_phone') {
-    ctx.session.step = 'visit_date';
-    const now = new Date();
-    return showCalendar(ctx, now.getFullYear(), now.getMonth(), false);
-  }
+  if (step === 'house_phone') return showRooms(ctx, 'house_rooms');
+  if (step === 'visit_phone') return showRooms(ctx, 'visit_rooms');
 
   return finishRegistration(ctx, contact.phone_number);
 });
@@ -583,12 +571,8 @@ bot.on('text', async (ctx) => {
       username: ctx.from.username || "Username yo'q"
     });
 
-    if (step === 'house_phone') return showRooms(ctx);
-    if (step === 'visit_phone') {
-      ctx.session.step = 'visit_date';
-      const now = new Date();
-      return showCalendar(ctx, now.getFullYear(), now.getMonth(), false);
-    }
+    if (step === 'house_phone') return showRooms(ctx, 'house_rooms');
+    if (step === 'visit_phone') return showRooms(ctx, 'visit_rooms');
     return finishRegistration(ctx, phone);
   }
 });
