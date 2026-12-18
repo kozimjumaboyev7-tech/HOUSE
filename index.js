@@ -361,13 +361,11 @@ bot.hears('🏗 Topshirilgan obyektlar', (ctx) => {
   );
 });
 
-// OPERATOR BILAN ALOQA (HTML tel: havolalar bilan ikkala raqam)
+// OPERATOR BILAN ALOQA (link va tugmasiz)
 bot.hears('📞 Operator bilan aloqa', (ctx) => {
   return ctx.reply(
-    '📞 Operator bilan bog‘lanish:\n\n' +
-    '• <a href="tel:+998884597777">Qo‘ng‘iroq qilish (+998 88 459 77 77)</a>\n' +
-    '• <a href="tel:+998979560000">Qo‘ng‘iroq qilish (+998 97 956 00 00)</a>',
-    { parse_mode: 'HTML', ...mainMenu }
+    '📞 Operator bilan aloqa:\n\n+998884597777\n+998979560000',
+    mainMenu
   );
 });
 
